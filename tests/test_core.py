@@ -1,0 +1,77 @@
+import numpy as np
+import pytest
+
+from src.landmarks import FEATURE_LEN, RAW_LEN, Hand, features, flip_raw, raw_record
+from src.smoother import LetterSmoother, WordBuilder
+from src.translate import devanagari_to_gujarati, transliterate_devanagari, translate_text
+
+
+def _hand(offset=0.0, scale=1.0, seed=0):
+    rng = np.random.default_rng(seed)
+    pts = rng.normal(0, 0.05, (21, 3)).astype(np.float32) * scale
+    pts[:, 0] += 0.5 + offset
+    pts[:, 1] += 0.5
+    return Hand(pts, "Right", 0.9)
+
+
+def test_features_shape_and_missing_hand():
+    raw, n = raw_record([_hand()])
+    f = features(raw, n)
+    assert raw.shape == (RAW_LEN,) and n == 1 and f.shape == (FEATURE_LEN,)
+    assert np.all(f[63:126] == 0) and f[126] == 1 and f[127] == 0
+
+
+def test_features_ignore_position_and_scale():
+    a = features(*raw_record([_hand(0.0, 1.0)]))
+    b = features(*raw_record([_hand(0.2, 2.0)]))
+    assert np.allclose(a, b, atol=1e-4)
+
+
+def test_two_hands_order_does_not_matter():
+    h1, h2 = _hand(-0.2, seed=1), _hand(0.2, seed=2)
+    assert np.allclose(features(*raw_record([h1, h2])), features(*raw_record([h2, h1])))
+
+
+def test_flip_twice_is_identity():
+    raw, n = raw_record([_hand(-0.2, seed=1), _hand(0.2, seed=2)])
+    assert np.allclose(flip_raw(flip_raw(raw, n), n), raw)
+
+
+def test_smoother_needs_steady_frames_and_release():
+    s = LetterSmoother(window=3, min_conf=0.5, release_frames=2)
+    got = [s.update("A", 0.9) for _ in range(5)]
+    assert got == [None, None, "A", None, None]
+    assert s.update("A", 0.9) is None            # still held: no double letter
+    s.update(None); s.update(None)                # hands drop
+    assert [s.update("A", 0.9) for _ in range(3)][-1] == "A"
+    assert s.update("B", 0.3) is None             # low confidence ignored
+
+
+def test_word_builder():
+    w = WordBuilder()
+    for c in "HI":
+        w.add(c)
+    w.space(); w.space(); w.add("5"); w.backspace()
+    assert w.text == "HI "
+
+
+@pytest.mark.parametrize("word,hi", [("kunjan", "कुंजन"), ("priya", "प्रिया"), ("amit", "अमित"),
+                                     ("vikram", "विक्रम")])
+def test_transliteration(word, hi):
+    assert transliterate_devanagari(word) == hi
+
+
+def test_gujarati_shift():
+    assert devanagari_to_gujarati("कुंजन") == "કુંજન"
+
+
+def test_translate_text():
+    r = translate_text("HELLO KUNJAN 12")
+    assert r["hi"] == "नमस्ते कुंजन १२"
+    assert r["gu"] == "નમસ્તે કુંજન ૧૨"
+    assert [d["how"] for d in r["details"]] == ["word list", "transliterated", "number"]
+
+
+def test_mixed_letters_and_digits():
+    r = translate_text("C8L")
+    assert r["hi"] == "क८ल" and r["gu"] == "ક૮લ"

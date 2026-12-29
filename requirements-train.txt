@@ -1,0 +1,8 @@
+# Extra packages for training and tests (on top of requirements.txt).
+-r requirements.txt
+pandas==3.1.2
+matplotlib==3.11.2
+pytest==9.2.0
+pyarrow  # only for training/extract_parquet.py (demo set)
+# Optional, only for training/train_alphabet_torch.py:
+# torch==2.16.0

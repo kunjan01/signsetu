@@ -1,0 +1,6 @@
+# Optional IndicTrans2 translation for free words (set SIGNSETU_INDICTRANS=1).
+# Not tested in this repo yet; heavy (about 1 GB download).
+torch
+transformers
+sentencepiece
+IndicTransToolkit

@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# Data stays out of Git: see README for how to download it.
+data/*
+!data/vocab.json
+# MediaPipe's hand model is downloaded on first run.
+models/hand_landmarker.task
+*.part
+flagged/
+.gradio/
+# The demo model was trained on a Hugging Face upload with no stated licence, so it is
+# not published. Train your own (see README) and keep it local or in the Space.
+models/*.joblib
