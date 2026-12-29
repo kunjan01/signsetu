@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SignSetu: Indian Sign Language to Hindi and Gujarati</title>
+  <meta name="description" content="Fingerspell Indian Sign Language letters and numbers at your webcam and see them in English, Hindi and Gujarati.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>SignSetu</h1>
+    <p class="lead">Fingerspell Indian Sign Language letters (A to Z) and numbers (1 to 9) at your webcam.
+      SignSetu writes them in English, Hindi and Gujarati and can read them aloud.</p>
+    <p class="note">Everything runs in your browser; no video leaves your device. This early version uses a
+      demo model trained on one small dataset, so expect mistakes with new signers and lighting.
+      It is a student project, not a replacement for an ISL interpreter.</p>
+  </header>
+
+  <main>
+    <section class="camera">
+      <div class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <button id="start" class="primary">Start camera</button>
+      </div>
+      <div class="current">
+        <span id="sign" class="sign">–</span>
+        <span id="conf" class="conf"></span>
+        <div class="bar"><div id="hold" class="fill"></div></div>
+      </div>
+      <p id="status" class="status">Loading the hand tracker…</p>
+      <label class="slider">Hold a sign for <span id="holdVal">12</span> frames
+        <input id="holdSlider" type="range" min="6" max="25" value="12">
+      </label>
+    </section>
+
+    <section class="output">
+      <label>English <output id="english" class="box"></output></label>
+      <div class="row">
+        <button id="space">Space</button>
+        <button id="back">Backspace</button>
+        <button id="clear" class="danger">Clear</button>
+      </div>
+      <label>Hindi <output id="hindi" class="box" lang="hi"></output></label>
+      <label>Gujarati <output id="gujarati" class="box" lang="gu"></output></label>
+      <div class="row">
+        <button id="sayHi">Speak Hindi</button>
+        <button id="sayGu">Speak Gujarati</button>
+      </div>
+      <p id="speechNote" class="status"></p>
+      <p class="tip">Hold each sign steady until the bar fills. To repeat a letter, drop your hands for a
+        moment between the two signs. Press Space to finish a word. Names are spelt out in Hindi and
+        Gujarati letters; common words come from a small word list.</p>
+    </section>
+
+    <section class="photo">
+      <h2>Try a photo</h2>
+      <input id="photoInput" type="file" accept="image/*">
+      <div class="photoRow">
+        <canvas id="photoCanvas"></canvas>
+        <pre id="photoResult" class="status"></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Code: <a href="https://github.com/kunjan01/signsetu">github.com/kunjan01/signsetu</a> ·
+      Hand tracking: Google MediaPipe · Demo model trained on a Hugging Face ISL alphabet set
+      (no licence stated) · Planned training data: <em>Static gestures of Indian Sign Language (ISL)
+      for English Alphabet, Hindi Vowels and Numerals</em>, Mendeley Data, CC BY 4.0.</p>
+  </footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

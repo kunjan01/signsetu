@@ -1,0 +1,135 @@
+import { features, MLP, LetterSmoother, translateText } from "./core.js";
+
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
+const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+const $ = (id) => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), ctx = overlay.getContext("2d");
+const smoother = new LetterSmoother(12, 0.6);
+let text = "", vision, videoTracker, photoTracker, model, vocab, lastRun = 0;
+
+function setStatus(msg) { $("status").textContent = msg; }
+
+function render() {
+  const t = translateText(text, vocab || {});
+  $("english").textContent = text;
+  $("hindi").textContent = t.hi;
+  $("gujarati").textContent = t.gu;
+}
+
+function draw(c, hands, w, h) {
+  c.lineWidth = Math.max(2, w / 200);
+  for (const pts of hands) {
+    c.strokeStyle = "#ffffff";
+    for (const [a, b] of CONNECTIONS) {
+      c.beginPath(); c.moveTo(pts[a].x * w, pts[a].y * h); c.lineTo(pts[b].x * w, pts[b].y * h); c.stroke();
+    }
+    c.fillStyle = "#ff7a00";
+    for (const p of pts) { c.beginPath(); c.arc(p.x * w, p.y * h, c.lineWidth * 1.6, 0, 2 * Math.PI); c.fill(); }
+  }
+}
+
+async function makeTracker(mode) {
+  const opts = (delegate) => ({ baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: mode, numHands: 2,
+    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+  try { return await vision.HandLandmarker.createFromOptions(vision.files, opts("GPU")); }
+  catch { return await vision.HandLandmarker.createFromOptions(vision.files, opts("CPU")); }
+}
+
+async function init() {
+  try {
+    const [mp, m, v] = await Promise.all([
+      import(`${MP}/vision_bundle.mjs`),
+      fetch("model.json").then((r) => r.json()),
+      fetch("vocab.json").then((r) => r.json()),
+    ]);
+    model = new MLP(m);
+    vocab = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("_")));
+    vision = { HandLandmarker: mp.HandLandmarker, files: await mp.FilesetResolver.forVisionTasks(`${MP}/wasm`) };
+    videoTracker = await makeTracker("VIDEO");
+    setStatus("Ready. Press Start camera.");
+  } catch (e) {
+    setStatus("Could not load the hand tracker: " + e.message);
+  }
+}
+
+async function startCamera() {
+  if (!videoTracker) { setStatus("Still loading, try again in a moment."); return; }
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    await video.play();
+    $("start").hidden = true;
+    setStatus("Show a sign to the camera.");
+    requestAnimationFrame(loop);
+  } catch (e) {
+    setStatus("Camera not available: " + e.message);
+  }
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (now - lastRun < 66 || video.readyState < 2) return; // about 15 checks a second
+  lastRun = now;
+  const w = video.videoWidth, h = video.videoHeight;
+  if (overlay.width !== w) { overlay.width = w; overlay.height = h; }
+  const res = videoTracker.detectForVideo(video, now);
+  const hands = res.landmarks || [];
+  ctx.clearRect(0, 0, w, h);
+  draw(ctx, hands, w, h);
+  if (!hands.length) {
+    smoother.update(null);
+    $("sign").textContent = "–"; $("conf").textContent = ""; $("hold").style.width = "0%";
+    return;
+  }
+  const [label, conf] = model.predict(features(hands, w / h), 1)[0];
+  const accepted = smoother.update(label, conf);
+  $("sign").textContent = label;
+  $("conf").textContent = `${Math.round(conf * 100)}%`;
+  $("hold").style.width = `${smoother.progress * 100}%`;
+  if (accepted) { text += accepted; render(); }
+}
+
+function speak(str, lang) {
+  const note = $("speechNote");
+  if (!str) { note.textContent = "Nothing to speak yet."; return; }
+  if (!("speechSynthesis" in window)) { note.textContent = "This browser cannot speak text."; return; }
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang.toLowerCase().startsWith(lang));
+  const u = new SpeechSynthesisUtterance(str);
+  u.lang = lang === "hi" ? "hi-IN" : "gu-IN";
+  if (voice) u.voice = voice;
+  note.textContent = voice ? "" : `No ${lang === "hi" ? "Hindi" : "Gujarati"} voice found on this device, so it may sound wrong. Chrome on Android and Windows usually has one.`;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+async function onPhoto(file) {
+  if (!file || !model) return;
+  const out = $("photoResult");
+  out.textContent = "Looking for hands…";
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  await img.decode();
+  photoTracker = photoTracker || await makeTracker("IMAGE");
+  const c = $("photoCanvas"), pc = c.getContext("2d");
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  pc.drawImage(img, 0, 0);
+  const hands = photoTracker.detect(img).landmarks || [];
+  draw(pc, hands, c.width, c.height);
+  if (!hands.length) { out.textContent = "No hand found in this photo."; return; }
+  const top = model.predict(features(hands, c.width / c.height), 3);
+  out.textContent = top.map(([l, p]) => `${l}: ${Math.round(p * 100)}%`).join("\n");
+}
+
+$("start").onclick = startCamera;
+$("space").onclick = () => { if (text && !text.endsWith(" ")) text += " "; render(); };
+$("back").onclick = () => { text = text.slice(0, -1); render(); };
+$("clear").onclick = () => { text = ""; smoother.reset(); render(); };
+$("sayHi").onclick = () => speak($("hindi").textContent, "hi");
+$("sayGu").onclick = () => speak($("gujarati").textContent, "gu");
+$("holdSlider").oninput = (e) => { smoother.window = Number(e.target.value); $("holdVal").textContent = e.target.value; };
+$("photoInput").onchange = (e) => onPhoto(e.target.files[0]);
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
+init();

@@ -17,7 +17,8 @@ short_description: Indian Sign Language letters and numbers to Hindi and Gujarat
 Fingerspell Indian Sign Language (ISL) letters and numbers at a webcam and SignSetu
 writes them out in English, Hindi and Gujarati, and reads them aloud. *Setu* means bridge.
 
-**Live demo:** [Hugging Face Space](https://huggingface.co/spaces/YOUR_HF_USERNAME/signsetu) *(link once deployed)*
+**Live demo:** [kunjan01.github.io/signsetu](https://kunjan01.github.io/signsetu/), free and
+in your browser. No video leaves your device. It currently runs the demo model (see Results).
 
 ![SignSetu demo](assets/demo.gif) <!-- TODO: record a 30 to 45 second GIF and save it as assets/demo.gif -->
 
@@ -62,7 +63,7 @@ people in train and test and overstate accuracy.
 | PyTorch MLP | _fill in from reports/results_torch.json_ | |
 | Own webcam test (me + friends) | _fill in_ | |
 
-**Demo model (kept local, not in this repo):** before the Mendeley retrain, a demo MLP was trained on a Hugging Face upload of a 35-sign ISL set (1 to 9 and A to Z, 42,745 images at
+**Demo model (used by the live demo):** before the Mendeley retrain, a demo MLP was trained on a Hugging Face upload of a 35-sign ISL set (1 to 9 and A to Z, 42,745 images at
 128 × 128; hands found in 98.6%). That set names no signers, so it was scored by holding out one of
 five blocks of each sign's images at a time: **98.9% (MLP) and 98.7% (Random Forest)**, weakest
 signs 9 (85%), C, V (94%). Expect much lower on new people, backgrounds and lighting. **This is a
@@ -80,8 +81,9 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt && python app.py      # opens http://127.0.0.1:7860
 ```
 
-The trained model file is not in this repo. Train it first (next section), or the app opens
-with a note that no model was found.
+The trained model file (`models/isl_alphabet.joblib`) is not in this repo. Train it first (next
+section), or the app opens with a note that no model was found. Only the browser version's copy
+of the demo model is committed, as `docs/model.json`.
 
 On Linux, MediaPipe also needs `sudo apt install libgl1 libegl1 libgles2` (the Space installs
 these from `packages.txt`). The app downloads MediaPipe's hand model (about 8 MB) on first run.
@@ -117,7 +119,24 @@ Optional extras:
   copy `models/isl_alphabet_torch.joblib` over `models/isl_alphabet.joblib`.
 - Tests: `python -m pytest`.
 
-## Deploy to Hugging Face Spaces (free)
+## Browser version (GitHub Pages, free)
+
+`docs/` is a static copy of the app that runs fully in the browser: MediaPipe's JavaScript
+hand tracker, the same 132 features and the MLP forward pass (`docs/core.js`, checked against the
+Python code by `tests/test_web_parity.py`), the same Hindi and Gujarati rules, and the browser's
+own speech voices. GitHub Pages serves it from `main` / `docs`.
+
+After you retrain, update it with:
+
+```bash
+python training/export_web_model.py --note "Mendeley ISL static set"
+git add docs/model.json && git commit -m "Update browser model" && git push
+```
+
+## Deploy to Hugging Face Spaces (optional, paid for new accounts)
+
+Since mid-2026 Hugging Face asks new free accounts to pay for PRO before they can host a Gradio
+Space, so the live demo above uses GitHub Pages instead. If you have PRO or an older account:
 
 1. Create a new Space at huggingface.co/new-space: SDK **Gradio**, hardware **CPU basic (free)**.
 2. Push this repo to it, and add your trained `models/isl_alphabet.joblib` (under 1 MB) to the
@@ -150,7 +169,10 @@ signsetu/
 ├── training/
 │   ├── extract_alphabet.py     # images -> landmark CSV
 │   ├── train_alphabet.py       # RF + MLP, unseen-signer scores, reports
-│   └── train_alphabet_torch.py # optional PyTorch MLP
+│   ├── train_alphabet_torch.py # optional PyTorch MLP
+│   ├── extract_parquet.py      # landmarks from the Hugging Face demo set
+│   └── export_web_model.py     # model -> docs/model.json for the browser
+├── docs/                       # browser version for GitHub Pages
 ├── models/                     # trained model bundle (hand model downloads here)
 ├── data/vocab.json             # English, Hindi, Gujarati word list
 ├── reports/                    # results.md, results.json, confusion_matrix.png
