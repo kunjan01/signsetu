@@ -57,18 +57,34 @@ webcam frame ─► MediaPipe Hand Landmarker ─► 2 hands × 21 points × (x,
 
 ## Results
 
-**Accuracy on unseen signers: not measured yet.** That score needs the Mendeley dataset, whose
-signer groups (kids, teenagers, adults) let the model be tested on people it never saw: train on
-two groups, test on the third, and average. Its downloads ask you to prove you're human, so it
-has to be downloaded by hand (see "Train the model yourself"). This section will hold that score,
-the confusion matrix and the weakest signs once it is trained.
+Trained on the Mendeley dataset (36 signs: A to Z and 0 to 9; 69,753 images where MediaPipe found
+a hand). Scores are on **signers the model never saw**: train on two of the three signer groups
+(kids, teenagers, adults), test on the third, and average the three.
 
-**Demo model (what the live demo runs today):** an MLP trained on a Hugging Face upload of a 35-sign
+| Model | Accuracy on unseen signers | Macro F1 |
+|---|---|---|
+| MLP (shipped) | **75.8%** | 0.743 |
+| Random Forest (baseline) | 74.6% | 0.729 |
+
+| Test group (MLP) | Images | Accuracy |
+|---|---|---|
+| Kids | 17,286 | 82.0% |
+| Adults | 14,254 | 76.8% |
+| Teenagers | 38,213 | 68.4% |
+
+Weakest signs: V (29%), N (40%), O (44%), 0 (53%), M (53%), Q (57%). Several of these come in
+look-alike pairs (O and 0, M and N), and teenagers, the largest and most varied group, are the
+hardest to generalise to. The confusion matrix is in `reports/confusion_matrix.png` once the
+training run's `reports/` folder is committed. Accuracy on my own webcam recordings is not
+measured yet.
+
+**Earlier demo model:** before the Mendeley retrain, an MLP trained on a Hugging Face upload of a 35-sign
 ISL set (1 to 9 and A to Z, no 0; 42,745 images at 128 × 128 of very few signers; hands found in
 98.6%). Held-out blocks of the same signers' images scored 98.9% (MLP) and 98.7% (Random Forest),
 weakest 9 (85%), C and V (94%). Because the same people are in training and testing, this says
-little about new signers, backgrounds or lighting, and it is **not a result to quote**. Details:
-`reports/demo/`.
+little about new signers, and it is **not a result to quote**; the 75.8% above is. Details:
+`reports/demo/`. The live demo runs this demo model until the Mendeley model is exported to
+`docs/model.json`.
 
 ## Run it locally
 
