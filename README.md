@@ -129,11 +129,13 @@ hand tracker, the same 132 features and the MLP forward pass (`docs/core.js`, ch
 Python code by `tests/test_web_parity.py`), the same Hindi and Gujarati rules, and the browser's
 own speech voices. GitHub Pages serves it from `main` / `docs`.
 
-After you retrain, update it with:
+Browsers keep old copies for a few minutes, so each file is loaded with a version tag (`?v=6` in
+`docs/index.html` and `docs/app.js`); raise the number when you change `docs/`. After you retrain,
+update it with:
 
 ```bash
 python training/export_web_model.py --note "Mendeley ISL static set"
-git add docs/model.json && git commit -m "Update browser model" && git push
+git add docs && git commit -m "Update browser model" && git push
 ```
 
 ## Deploy to Hugging Face Spaces (optional, paid for new accounts)

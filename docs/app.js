@@ -1,4 +1,4 @@
-import { features, MLP, LetterSmoother, translateText, suggest, applySuggestion, loadDict, toDevanagari } from "./core.js";
+import { features, MLP, LetterSmoother, translateText, suggest, applySuggestion, loadDict, toDevanagari } from "./core.js?v=6";
 
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
@@ -64,7 +64,7 @@ async function makeTracker(mode, preferGPU = true) {
 
 async function init() {
   try {
-    const get = (f) => fetch(f).then((r) => r.json());
+    const get = (f) => fetch(`${f}?v=6`).then((r) => r.json()); // bump v=6 here and in index.html after an update
     const [mp, m, v, n, p] = await Promise.all([
       import(`${MP}/vision_bundle.mjs`), get("model.json"), get("vocab.json"), get("names.json"), get("phrases.json"),
     ]);
@@ -117,11 +117,22 @@ function loop(now) {
   if (accepted) { text += accepted; render(); }
 }
 
-function speak(str, lang) {
+// Chrome loads its voice list a moment after the page; wait for it (up to 1.5 s) the first time.
+function loadVoices() {
+  const v = speechSynthesis.getVoices();
+  if (v.length) return Promise.resolve(v);
+  return new Promise((resolve) => {
+    const done = () => resolve(speechSynthesis.getVoices());
+    speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+    setTimeout(done, 1500);
+  });
+}
+
+async function speak(str, lang) {
   const note = $("speechNote");
   if (!str) { note.textContent = "Nothing to speak yet."; return; }
   if (!("speechSynthesis" in window)) { note.textContent = "This browser cannot speak text."; return; }
-  const voices = speechSynthesis.getVoices();
+  const voices = await loadVoices();
   const find = (code) => voices.find((v) => v.lang.toLowerCase().startsWith(code));
   let voice = find(lang), text = str, tag = lang === "hi" ? "hi-IN" : "gu-IN";
   note.textContent = "";
@@ -178,7 +189,7 @@ $("holdSlider").oninput = (e) => {
   $("holdVal").textContent = `${smoother.need} of the last ${smoother.window}`;
 };
 $("photoInput").onchange = (e) => onPhoto(e.target.files[0]);
-if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
+if ("speechSynthesis" in window) speechSynthesis.getVoices(); // start loading the voice list early
 async function loadSamples() {
   try {
     const idx = await fetch("samples/index.json").then((r) => { if (!r.ok) throw new Error(); return r.json(); });
