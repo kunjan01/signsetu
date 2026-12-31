@@ -1,6 +1,6 @@
 // Usage: node tests/web_parity.mjs cases.json  -> prints JSON results from docs/core.js
 import { readFileSync } from "node:fs";
-import { features, MLP, LetterSmoother, translateText, suggest, applySuggestion, loadDict } from "../docs/core.js";
+import { features, MLP, LetterSmoother, translateText, suggest, applySuggestion, loadDict, toDevanagari } from "../docs/core.js";
 const read = (f) => JSON.parse(readFileSync(new URL(`../docs/${f}`, import.meta.url), "utf8"));
 const cases = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const model = new MLP(read("model.json"));
@@ -16,4 +16,5 @@ console.log(JSON.stringify({
   suggest: cases.texts.map((t) => suggest(t, dict)),
   apply: cases.texts.map((t) => applySuggestion(t, "WORD")),
   smooth: cases.frames.map(smooth),
+  back: cases.texts.map((t) => { const r = translateText(t, dict); return toDevanagari(r.gu); }),
 }));

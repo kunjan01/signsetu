@@ -131,6 +131,12 @@ export const toGujarati = (s) => Array.from(s, (ch) => {
   return cp >= 0x0901 && cp <= 0x096f ? String.fromCodePoint(cp + 0x180) : ch;
 }).join("");
 
+// Gujarati script back to Devanagari (the reverse of toGujarati), so a Hindi voice can read Gujarati text.
+export const toDevanagari = (s) => Array.from(s, (ch) => {
+  const cp = ch.codePointAt(0);
+  return cp >= 0x0a81 && cp <= 0x0aef ? String.fromCodePoint(cp - 0x180) : ch;
+}).join("");
+
 const digits = (s, zero) => s.replace(/[0-9]/g, (d) => String.fromCodePoint(zero + Number(d)));
 
 // dict = { vocab, names, phrases }, each {word: {hi, gu}} with lower-case keys

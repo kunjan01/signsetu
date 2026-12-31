@@ -1,4 +1,4 @@
-import { features, MLP, LetterSmoother, translateText, suggest, applySuggestion, loadDict } from "./core.js";
+import { features, MLP, LetterSmoother, translateText, suggest, applySuggestion, loadDict, toDevanagari } from "./core.js";
 
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
@@ -122,11 +122,19 @@ function speak(str, lang) {
   if (!str) { note.textContent = "Nothing to speak yet."; return; }
   if (!("speechSynthesis" in window)) { note.textContent = "This browser cannot speak text."; return; }
   const voices = speechSynthesis.getVoices();
-  const voice = voices.find((v) => v.lang.toLowerCase().startsWith(lang));
-  const u = new SpeechSynthesisUtterance(str);
-  u.lang = lang === "hi" ? "hi-IN" : "gu-IN";
+  const find = (code) => voices.find((v) => v.lang.toLowerCase().startsWith(code));
+  let voice = find(lang), text = str, tag = lang === "hi" ? "hi-IN" : "gu-IN";
+  note.textContent = "";
+  if (!voice && lang === "gu" && find("hi")) {
+    // No Gujarati voice: let the Hindi voice read the same words written in Devanagari.
+    voice = find("hi"); text = toDevanagari(str); tag = "hi-IN";
+    note.textContent = "No Gujarati voice on this device, so the Hindi voice is reading the Gujarati words.";
+  } else if (!voice) {
+    note.textContent = `No ${lang === "hi" ? "Hindi" : "Gujarati"} voice found on this device, so it may sound wrong. Chrome on Android and Windows usually has one.`;
+  }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = tag;
   if (voice) u.voice = voice;
-  note.textContent = voice ? "" : `No ${lang === "hi" ? "Hindi" : "Gujarati"} voice found on this device, so it may sound wrong. Chrome on Android and Windows usually has one.`;
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }

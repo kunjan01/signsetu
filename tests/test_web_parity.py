@@ -52,6 +52,9 @@ def test_js_matches_python(tmp_path):
         assert (js["hi"], js["gu"]) == (py["hi"], py["gu"]), t
         assert sug == suggest(t), t
         assert app == apply_suggestion(t, "WORD"), t
+    from src.translate import devanagari_to_gujarati
+    for js_back, t in zip(out["back"], texts):  # Gujarati -> Devanagari for the Hindi voice round-trips
+        assert devanagari_to_gujarati(js_back) == translate_text(t)["gu"], t
     for fr, js in zip(frames, out["smooth"]):
         s = LetterSmoother(need=9, window=12)
         assert js == [s.update(l, c) for l, c in fr]
