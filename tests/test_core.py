@@ -89,6 +89,24 @@ def test_names_and_phrases():
     assert translate_text("GOOD MORNING")["hi"] == "सुप्रभात"
 
 
+@pytest.mark.parametrize("text,hi,gu", [
+    ("MY NAME IS KUNJAN THANK YOU", "मेरा नाम कुंजन है धन्यवाद", "મારું નામ કુંજન છે આભાર"),
+    ("WHERE IS HOSPITAL", "अस्पताल कहाँ है", "હોસ્પિટલ ક્યાં છે"),
+    ("WHERE IS THE TOILET", "शौचालय कहाँ है", "શૌચાલય ક્યાં છે"),
+    ("I NEED WATER", "मुझे पानी चाहिए", "મને પાણી જોઈએ છે"),
+    ("RAJKOT", "राजकोट", "રાજકોટ"),
+    ("JAMNAGAR", "जामनगर", "જામનગર"),
+    ("I AM HAPPY", "मैं खुश हूँ", "હું ખુશ છું"),
+    ("MY NAME IS KUNJAN I AM DEAF", "मेरा नाम कुंजन है मैं बधिर हूँ", "મારું નામ કુંજન છે હું બધિર છું"),
+    ("THIS IS MY FRIEND", "यह मेरा दोस्त है", "આ મારો મિત્ર છે"),
+    ("PLEASE HELP ME", "कृपया मेरी मदद करें", "કૃપા કરીને મારી મદદ કરો"),
+    ("A", "अ", "અ"),
+])
+def test_sentences(text, hi, gu):
+    r = translate_text(text)
+    assert (r["hi"], r["gu"]) == (hi, gu)
+
+
 def test_suggestions():
     assert suggest("HELLO TH")[0] == "THANKS"
     assert "KUNJAN" in suggest("KUN")

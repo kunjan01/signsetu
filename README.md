@@ -46,10 +46,12 @@ webcam frame ─► MediaPipe Hand Landmarker ─► 2 hands × 21 points × (x,
    so one shaky or low-confidence frame doesn't reset the count. To repeat a letter, drop your
    hands briefly.
 5. Letters build up into words; **Space** ends a word, and suggested words complete it in one tap.
-6. The text goes to Hindi and Gujarati: phrases first (`data/phrases.json`, so `THANK YOU` becomes
-   धन्यवाद / આભાર and `MY NAME IS KUNJAN` becomes मेरा नाम कुंजन है / મારું નામ કુંજન છે), then
-   numbers as Devanagari / Gujarati digits, about 260 common words (`data/vocab.json`), about 110
-   names (`data/names.json`), and anything else by rule-based transliteration. gTTS (Python app) or
+6. The text goes to Hindi and Gujarati: phrases and sentence patterns first (`data/phrases.json`:
+   `THANK YOU` → धन्यवाद / આભાર, `MY NAME IS KUNJAN` → मेरा नाम कुंजन है / મારું નામ કુંજન છે,
+   `WHERE IS HOSPITAL` → अस्पताल कहाँ है, `I NEED WATER` → मुझे पानी चाहिए), then numbers as
+   Devanagari / Gujarati digits, about 260 common words (`data/vocab.json`), about 140 names and
+   Gujarat cities (`data/names.json`), and anything else by rule-based transliteration. Glue words
+   such as IS and THE are dropped outside the patterns. gTTS (Python app) or
    the browser's own voices (live demo) speak the result. The word lists were written by hand and
    still need a check by a native Hindi and Gujarati speaker.
 
@@ -203,6 +205,9 @@ native speaker.
 ## Limits
 
 - The demo model knows 1 to 9 but not 0; the Mendeley set has 0 to 9.
+- Translation is a word list plus sentence patterns, not a grammar: outside the patterns, word order
+  stays English and Hindi/Gujarati gender agreement can be wrong (MY MOTHER IS SICK gives
+  मेरी माँ बीमार, without है). Unknown names are spelt by rule and can be off.
 - Static letters and numbers only. Signs with motion (such as J, H and Y) are recognised from
   their last frame, as the dataset captured them. Words and sentences are not supported yet.
 - Overlapping or touching hands are hard for MediaPipe, so some two-handed letters are weaker.

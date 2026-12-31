@@ -8,7 +8,7 @@ const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), ctx = overlay.getContext("2d");
 const smoother = new LetterSmoother(9);
-let text = "", vision, videoTracker, photoTracker, model, dict = { vocab: {}, names: {}, phrases: {} }, lastRun = 0;
+let text = "", vision, videoTracker, photoTracker, model, dict = { vocab: {}, names: {}, phrases: {}, skip: new Set() }, lastRun = 0;
 
 function setStatus(msg) { $("status").textContent = msg; }
 
@@ -45,11 +45,13 @@ function draw(c, hands, w, h) {
   }
 }
 
-async function makeTracker(mode) {
+async function makeTracker(mode, preferGPU = true) {
   const opts = (delegate) => ({ baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: mode, numHands: 2,
     minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
-  try { return await vision.HandLandmarker.createFromOptions(vision.files, opts("GPU")); }
-  catch { return await vision.HandLandmarker.createFromOptions(vision.files, opts("CPU")); }
+  if (preferGPU) {
+    try { return await vision.HandLandmarker.createFromOptions(vision.files, opts("GPU")); } catch { /* fall back */ }
+  }
+  return await vision.HandLandmarker.createFromOptions(vision.files, opts("CPU"));
 }
 
 async function init() {
@@ -89,8 +91,9 @@ function loop(now) {
   lastRun = now;
   const w = video.videoWidth, h = video.videoHeight;
   if (overlay.width !== w) { overlay.width = w; overlay.height = h; }
-  const res = videoTracker.detectForVideo(video, now);
-  const hands = res.landmarks || [];
+  let hands = [];
+  try { hands = videoTracker.detectForVideo(video, now).landmarks || []; }
+  catch (e) { setStatus("Hand tracking error: " + e.message); return; }
   ctx.clearRect(0, 0, w, h);
   draw(ctx, hands, w, h);
   if (!hands.length) {
@@ -121,13 +124,23 @@ function speak(str, lang) {
 }
 
 async function onPhoto(file, url = null) {
-  if ((!file && !url) || !model) return;
   const out = $("photoResult");
+  if (!model) { out.textContent = "Still loading, try again in a moment."; return; }
+  if (!file && !url) return;
   out.textContent = "Looking for hands…";
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("the hand tracker took too long")), 30000));
+  try {
+    await Promise.race([photoCheck(file, url, out), timeout]);
+  } catch (e) {
+    out.textContent = "Could not read this photo: " + (e && e.message ? e.message : e);
+  }
+}
+
+async function photoCheck(file, url, out) {
   const img = new Image();
   img.src = url || URL.createObjectURL(file);
   await img.decode();
-  photoTracker = photoTracker || await makeTracker("IMAGE");
+  photoTracker = photoTracker || await makeTracker("IMAGE", false);
   const c = $("photoCanvas"), pc = c.getContext("2d");
   c.width = img.naturalWidth; c.height = img.naturalHeight;
   pc.drawImage(img, 0, 0);

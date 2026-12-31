@@ -151,28 +151,53 @@ function token(tok, dict) {
 }
 
 const MAX_PHRASE = 6;
-function phraseAt(tokens, i, dict) {
-  const low = tokens.map((t) => t.toLowerCase());
-  for (let n = Math.min(MAX_PHRASE, tokens.length - i); n > 0; n--) {
+const SLOTS = ["{}", "{name}"];
+
+// Longest phrase at low[i]: [kind, key, n] where kind is "exact" or a slot, or null.
+function matchPhrase(low, i, dict) {
+  for (let n = Math.min(MAX_PHRASE, low.length - i); n > 0; n--) {
     const key = low.slice(i, i + n).join(" ");
-    if (n > 1 && dict.phrases[key]) return [{ ...dict.phrases[key], how: "phrase" }, n];
-    const slot = dict.phrases[key + " {}"];
-    if (slot && i + n < tokens.length) {
-      const rest = tokens.slice(i + n).map((t) => token(t, dict));
-      return [{ hi: slot.hi.replace("{}", rest.map((r) => r.hi).join(" ")),
-                gu: slot.gu.replace("{}", rest.map((r) => r.gu).join(" ")), how: "phrase" }, tokens.length - i];
+    if (n > 1 && dict.phrases[key]) return ["exact", key, n];
+    if (i + n < low.length) {
+      for (const slot of SLOTS) if (dict.phrases[`${key} ${slot}`]) return [slot, `${key} ${slot}`, n];
     }
   }
   return null;
 }
 
-export function translateText(text, dict) {
-  const tokens = text.split(/\s+/).filter(Boolean), parts = [];
-  for (let i = 0; i < tokens.length;) {
-    const hit = phraseAt(tokens, i, dict);
-    if (hit) { parts.push(hit[0]); i += hit[1]; } else { parts.push(token(tokens[i], dict)); i++; }
+// How many tokens from j fill a slot: up to the next phrase (and, for {name}, the next known word).
+function fill(low, j, slot, dict) {
+  let k = j;
+  while (k < low.length) {
+    if (k > j && matchPhrase(low, k, dict)) break;
+    if (slot === "{name}" && k > j && (dict.vocab[low[k]] || dict.skip.has(low[k]))) break;
+    k++;
   }
-  return { hi: parts.map((p) => p.hi).join(" "), gu: parts.map((p) => p.gu).join(" "), parts };
+  return k - j;
+}
+
+const joinParts = (parts, lang) => parts.map((p) => p[lang]).filter(Boolean).join(" ");
+
+export function translateText(text, dict) {
+  const tokens = text.split(/\s+/).filter(Boolean), low = tokens.map((t) => t.toLowerCase()), parts = [];
+  for (let i = 0; i < tokens.length;) {
+    const hit = matchPhrase(low, i, dict);
+    if (hit && hit[0] === "exact") {
+      parts.push({ ...dict.phrases[hit[1]], how: "phrase" }); i += hit[2]; continue;
+    }
+    if (hit) {
+      const [slot, key, n] = hit, m = fill(low, i + n, slot, dict);
+      const filler = translateText(tokens.slice(i + n, i + n + m).filter((t) => !dict.skip.has(t.toLowerCase())).join(" "), dict);
+      if (filler.hi) { // an empty slot ("MY NAME IS THE") falls back to word by word
+        const p = dict.phrases[key];
+        parts.push({ hi: p.hi.replace(slot, filler.hi), gu: p.gu.replace(slot, filler.gu), how: "phrase" });
+        i += n + m; continue;
+      }
+    }
+    if (dict.skip.has(low[i]) && tokens.length > 1) i++; // a lone "A" is kept: it is probably the letter
+    else { parts.push(token(tokens[i], dict)); i++; }
+  }
+  return { hi: joinParts(parts, "hi"), gu: joinParts(parts, "gu"), parts };
 }
 
 export function suggest(text, dict, k = 5) {
@@ -200,5 +225,6 @@ export function applySuggestion(text, word) {
 export function loadDict(vocab, names, phrases) {
   const clean = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("_"))
     .map(([k, v]) => [k.toLowerCase(), v]));
-  return { vocab: clean(vocab), names: clean(names), phrases: clean(phrases) };
+  return { vocab: clean(vocab), names: clean(names), phrases: clean(phrases),
+           skip: new Set((phrases._skip || []).map((w) => w.toLowerCase())) };
 }

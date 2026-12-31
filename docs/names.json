@@ -1,5 +1,5 @@
 {
- "_note": "Names, so they are spelt the usual way instead of by rule. Gujarati is the Devanagari spelling moved to Gujarati script; check it.",
+ "_note": "Names of people and places (Gujarat's main cities), so they are spelt the usual way instead of by rule. For people, Gujarati is the Devanagari spelling moved to Gujarati script; check it.",
  "kunjan": {
   "hi": "कुंजन",
   "gu": "કુંજન"
@@ -435,5 +435,137 @@
  "kumar": {
   "hi": "कुमार",
   "gu": "કુમાર"
+ },
+ "surat": {
+  "hi": "सूरत",
+  "gu": "સુરત"
+ },
+ "rajkot": {
+  "hi": "राजकोट",
+  "gu": "રાજકોટ"
+ },
+ "bhavnagar": {
+  "hi": "भावनगर",
+  "gu": "ભાવનગર"
+ },
+ "jamnagar": {
+  "hi": "जामनगर",
+  "gu": "જામનગર"
+ },
+ "junagadh": {
+  "hi": "जूनागढ़",
+  "gu": "જૂનાગઢ"
+ },
+ "gandhinagar": {
+  "hi": "गांधीनगर",
+  "gu": "ગાંધીનગર"
+ },
+ "nadiad": {
+  "hi": "नडियाद",
+  "gu": "નડિયાદ"
+ },
+ "morbi": {
+  "hi": "मोरबी",
+  "gu": "મોરબી"
+ },
+ "mehsana": {
+  "hi": "मेहसाणा",
+  "gu": "મહેસાણા"
+ },
+ "bharuch": {
+  "hi": "भरूच",
+  "gu": "ભરૂચ"
+ },
+ "ankleshwar": {
+  "hi": "अंकलेश्वर",
+  "gu": "અંકલેશ્વર"
+ },
+ "navsari": {
+  "hi": "नवसारी",
+  "gu": "નવસારી"
+ },
+ "valsad": {
+  "hi": "वलसाड",
+  "gu": "વલસાડ"
+ },
+ "vapi": {
+  "hi": "वापी",
+  "gu": "વાપી"
+ },
+ "porbandar": {
+  "hi": "पोरबंदर",
+  "gu": "પોરબંદર"
+ },
+ "dwarka": {
+  "hi": "द्वारका",
+  "gu": "દ્વારકા"
+ },
+ "somnath": {
+  "hi": "सोमनाथ",
+  "gu": "સોમનાથ"
+ },
+ "veraval": {
+  "hi": "वेरावल",
+  "gu": "વેરાવળ"
+ },
+ "bhuj": {
+  "hi": "भुज",
+  "gu": "ભુજ"
+ },
+ "kutch": {
+  "hi": "कच्छ",
+  "gu": "કચ્છ"
+ },
+ "gondal": {
+  "hi": "गोंडल",
+  "gu": "ગોંડલ"
+ },
+ "jetpur": {
+  "hi": "जेतपुर",
+  "gu": "જેતપુર"
+ },
+ "amreli": {
+  "hi": "अमरेली",
+  "gu": "અમરેલી"
+ },
+ "palanpur": {
+  "hi": "पालनपुर",
+  "gu": "પાલનપુર"
+ },
+ "patan": {
+  "hi": "पाटन",
+  "gu": "પાટણ"
+ },
+ "godhra": {
+  "hi": "गोधरा",
+  "gu": "ગોધરા"
+ },
+ "dahod": {
+  "hi": "दाहोद",
+  "gu": "દાહોદ"
+ },
+ "kheda": {
+  "hi": "खेड़ा",
+  "gu": "ખેડા"
+ },
+ "botad": {
+  "hi": "बोटाद",
+  "gu": "બોટાદ"
+ },
+ "surendranagar": {
+  "hi": "सुरेंद्रनगर",
+  "gu": "સુરેન્દ્રનગર"
+ },
+ "himmatnagar": {
+  "hi": "हिम्मतनगर",
+  "gu": "હિંમતનગર"
+ },
+ "mumbai": {
+  "hi": "मुंबई",
+  "gu": "મુંબઈ"
+ },
+ "delhi": {
+  "hi": "दिल्ली",
+  "gu": "દિલ્હી"
  }
 }

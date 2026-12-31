@@ -32,7 +32,12 @@ def test_js_matches_python(tmp_path):
         cases.append({"aspect": aspect, "hands": [[{"x": float(p[0]), "y": float(p[1]), "z": float(p[2])}
                                                     for p in h] for h in hands]})
     texts = ["HELLO KUNJAN 12", "PRIYA", "C8L", "VIKRAM SHARMA", "THANK YOU", "MY NAME IS KUNJAN MAMTORA",
-             "RAHUL", "AMBIKA MAMTA", "HELLO TH", "KU", "I AM DEAF", "GOOD MORNING SIR", "ANAND "]
+             "RAHUL", "AMBIKA MAMTA", "HELLO TH", "KU", "I AM DEAF", "GOOD MORNING SIR", "ANAND ",
+             "MY NAME IS KUNJAN THANK YOU", "WHERE IS HOSPITAL", "WHERE IS THE TOILET", "I NEED WATER AND FOOD",
+             "RAJKOT JAMNAGAR", "I LIVE IN VADODARA", "MY NAME IS KUNJAN HELLO", "I NEED", "THE", "I AM HAPPY",
+             "CALL MOM", "HELLO MY NAME IS RAJ", "RAJ", "MY NAME IS KUNJAN I AM DEAF", "WHERE IS MY BAG",
+             "MY NAME IS THE", "A", "IS", "PLEASE HELP ME", "I LIKE MY MOTHER", "THIS IS MY FRIEND", "5 RUPEES",
+             "I NEED A DOCTOR", "MY MOTHER IS SICK", "SU", "RA"]
     rng = np.random.default_rng(3)
     frames = [[[str(rng.choice(["A", "B", "C"])) if rng.random() > 0.15 else None, float(rng.random())]
                for _ in range(60)] for _ in range(5)]

@@ -1,7 +1,9 @@
 """English text from fingerspelling -> Hindi and Gujarati.
 
-Text is first matched against multi-word phrases in data/phrases.json (longest first,
-so "THANK YOU" becomes धन्यवाद / આભાર, and "MY NAME IS KUNJAN" becomes मेरा नाम कुंजन है).
+Text is first matched against phrases in data/phrases.json (longest first), so "THANK YOU"
+becomes धन्यवाद / આભાર. A phrase can have a slot: "MY NAME IS KUNJAN" becomes मेरा नाम कुंजन है
+({name}: names only) and "I NEED WATER" becomes मुझे पानी चाहिए ({}: the words up to the next
+phrase). Glue words such as IS and THE are dropped when they stand alone.
 Order of preference for each remaining word:
 1. Numbers: written with Devanagari / Gujarati digits.
 2. The word list in data/vocab.json, then the names in data/names.json.
@@ -118,6 +120,13 @@ def load_phrases() -> dict:
     return _load(PHRASES_PATH)
 
 
+@lru_cache(maxsize=1)
+def load_skip() -> frozenset:
+    """English words dropped when they stand alone (is, the, ...)."""
+    data = json.loads(PHRASES_PATH.read_text(encoding="utf-8"))
+    return frozenset(w.lower() for w in data.get("_skip", []))
+
+
 _indictrans = None
 
 
@@ -166,41 +175,69 @@ def _token(token: str) -> dict:
             "gu": "".join(p["gu"] for p in pieces), "how": "mixed"}
 
 
-def _phrase_at(tokens: list[str], i: int) -> tuple[dict, int] | None:
-    """Longest phrase starting at tokens[i], as (result, tokens used)."""
+SLOTS = ("{}", "{name}")
+
+
+def _match_phrase(low: list[str], i: int):
+    """Longest phrase at low[i]: ("exact", key, n) or (slot, key, n), or None."""
     phrases = load_phrases()
-    low = [t.lower() for t in tokens]
-    for n in range(min(MAX_PHRASE, len(tokens) - i), 0, -1):
+    for n in range(min(MAX_PHRASE, len(low) - i), 0, -1):
         key = " ".join(low[i:i + n])
         if n > 1 and key in phrases:
-            return {"en": key, **phrases[key], "how": "phrase"}, n
-        slot_key = key + " {}"
-        if slot_key in phrases and i + n < len(tokens):  # "my name is {}": the rest fills the slot
-            rest = [_token(t) for t in tokens[i + n:]]
-            p = phrases[slot_key]
-            return {"en": " ".join(low[i:]),
-                    "hi": p["hi"].replace("{}", " ".join(r["hi"] for r in rest)),
-                    "gu": p["gu"].replace("{}", " ".join(r["gu"] for r in rest)), "how": "phrase"}, len(tokens) - i
+            return "exact", key, n
+        if i + n < len(low):
+            for slot in SLOTS:
+                if f"{key} {slot}" in phrases:
+                    return slot, f"{key} {slot}", n
     return None
+
+
+def _fill(tokens: list[str], low: list[str], j: int, slot: str) -> int:
+    """How many tokens from j fill a slot: up to the next phrase (and, for {name}, the next known word)."""
+    vocab, skip = load_vocab(), load_skip()
+    k = j
+    while k < len(tokens):
+        if k > j and _match_phrase(low, k):
+            break
+        if slot == "{name}" and k > j and (low[k] in vocab or low[k] in skip):
+            break
+        k += 1
+    return k - j
+
+
+def _join(parts: list[dict], lang: str) -> str:
+    return " ".join(p[lang] for p in parts if p[lang])
 
 
 def translate_text(text: str) -> dict:
     """Translate phrases first, then each remaining word, and join the results."""
     tokens = text.split()
+    low = [t.lower() for t in tokens]
+    phrases, skip = load_phrases(), load_skip()
     parts, i = [], 0
     while i < len(tokens):
-        hit = _phrase_at(tokens, i)
+        hit = _match_phrase(low, i)
+        if hit and hit[0] == "exact":
+            parts.append({"en": hit[1], **phrases[hit[1]], "how": "phrase"})
+            i += hit[2]
+            continue
         if hit:
-            parts.append(hit[0])
-            i += hit[1]
+            slot, key, n = hit
+            m = _fill(tokens, low, i + n, slot)
+            filler = translate_text(" ".join(t for t in tokens[i + n:i + n + m] if t.lower() not in skip))
+            if filler["hi"]:  # an empty slot ("MY NAME IS THE") falls back to word by word
+                p = phrases[key]
+                parts.append({"en": " ".join(low[i:i + n + m]), "how": "phrase",
+                              "hi": p["hi"].replace(slot, filler["hi"]),
+                              "gu": p["gu"].replace(slot, filler["gu"])})
+                i += n + m
+                continue
+        if low[i] in skip and len(tokens) > 1:  # a lone "A" is kept: it is probably the letter
+            i += 1
         else:
             parts.append(_token(tokens[i]))
             i += 1
-    return {
-        "hi": " ".join(p["hi"] for p in parts),
-        "gu": " ".join(p["gu"] for p in parts),
-        "details": parts,
-    }
+    return {"hi": _join(parts, "hi"), "gu": _join(parts, "gu"), "details": parts}
 
 
 def suggest(text: str, k: int = 5) -> list[str]:
