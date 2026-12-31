@@ -1,5 +1,7 @@
 """Export the trained model to docs/model.json for the browser version (GitHub Pages).
 
+Also copies data/vocab.json, phrases.json and names.json into docs/.
+
 Usage:
     python training/export_web_model.py                       # models/isl_alphabet.joblib
     python training/export_web_model.py --model models/isl_alphabet_torch.joblib
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -51,6 +54,8 @@ def main():
            "trained": b.get("trained"), "model_type": b.get("model_type"), "note": args.note}
     args.out.write_text(json.dumps(out, separators=(",", ":")))
     print(f"Wrote {args.out} ({args.out.stat().st_size // 1024} KB, {len(labels)} signs).")
+    for name in ("vocab.json", "phrases.json", "names.json"):  # keep the browser's word lists in step
+        shutil.copyfile(ROOT / "data" / name, args.out.parent / name)
 
 
 if __name__ == "__main__":

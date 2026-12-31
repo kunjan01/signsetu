@@ -6,6 +6,8 @@ venv/
 # Data stays out of Git: see README for how to download it.
 data/*
 !data/vocab.json
+!data/phrases.json
+!data/names.json
 # MediaPipe's hand model is downloaded on first run.
 models/hand_landmarker.task
 *.part

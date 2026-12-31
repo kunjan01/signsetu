@@ -10,11 +10,22 @@
 <body>
   <header>
     <h1>SignSetu</h1>
-    <p class="lead">Fingerspell Indian Sign Language letters (A to Z) and numbers (1 to 9) at your webcam.
+    <p class="lead">Fingerspell Indian Sign Language <span id="signs">letters and numbers</span> at your webcam.
       SignSetu writes them in English, Hindi and Gujarati and can read them aloud.</p>
     <p class="note">Everything runs in your browser; no video leaves your device. This early version uses a
-      demo model trained on one small dataset, so expect mistakes with new signers and lighting.
-      It is a student project, not a replacement for an ISL interpreter.</p>
+      demo model trained on one small dataset of very few signers, so expect mistakes with new signers and
+      lighting. <span id="modelNote"></span>. It is a student project, not a replacement for an ISL interpreter.</p>
+    <details class="help">
+      <summary>New to ISL? How to try it</summary>
+      <ol>
+        <li>Open an ISL alphabet chart, such as the
+          <a href="https://en.vikaspedia.in/viewcontent/social-welfare/differently-abled-welfare/indian-sign-language/english-alphabets-in-indian-sign-language?lgn=en" target="_blank" rel="noopener">English alphabet and numbers in ISL on Vikaspedia</a>.
+          Many ISL letters use both hands.</li>
+        <li>Press <b>Start camera</b>, sit in good light with your hands and wrists in view, and hold one sign still.</li>
+        <li>The bar fills as the frames agree. When it is full the letter is added. Lower your hands before the next letter.</li>
+        <li>Try a short word such as <b>HI</b>, a number such as <b>5</b>, or tap a suggested word once you have a letter or two.</li>
+      </ol>
+    </details>
   </header>
 
   <main>
@@ -30,13 +41,14 @@
         <div class="bar"><div id="hold" class="fill"></div></div>
       </div>
       <p id="status" class="status">Loading the hand tracker…</p>
-      <label class="slider">Hold a sign for <span id="holdVal">12</span> frames
-        <input id="holdSlider" type="range" min="6" max="25" value="12">
+      <label class="slider">A letter is added when <span id="holdVal">9 of the last 12</span> frames agree
+        <input id="holdSlider" type="range" min="5" max="18" value="9">
       </label>
     </section>
 
     <section class="output">
       <label>English <output id="english" class="box"></output></label>
+      <div id="suggestions" class="row chips" aria-label="Suggested words"></div>
       <div class="row">
         <button id="space">Space</button>
         <button id="back">Backspace</button>
@@ -50,12 +62,19 @@
       </div>
       <p id="speechNote" class="status"></p>
       <p class="tip">Hold each sign steady until the bar fills. To repeat a letter, drop your hands for a
-        moment between the two signs. Press Space to finish a word. Names are spelt out in Hindi and
-        Gujarati letters; common words come from a small word list.</p>
+        moment between the two signs. Press Space to finish a word, or tap a suggestion. About 260 common
+        words, 30 phrases (such as THANK YOU or MY NAME IS …) and 100 names come from a hand-written list;
+        other words are spelt out in Hindi and Gujarati letters.</p>
     </section>
 
     <section class="photo">
       <h2>Try a photo</h2>
+      <div id="samples" hidden>
+        <p class="tip">Tap a sample sign to test it, or upload your own photo below.
+          <a id="chartLink" href="samples/chart.jpg" target="_blank" rel="noopener">See all signs on one chart</a>.</p>
+        <div id="sampleGrid" class="samples"></div>
+        <p id="sampleCredit" class="tip"></p>
+      </div>
       <input id="photoInput" type="file" accept="image/*">
       <div class="photoRow">
         <canvas id="photoCanvas"></canvas>

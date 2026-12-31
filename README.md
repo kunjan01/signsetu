@@ -18,9 +18,8 @@ Fingerspell Indian Sign Language (ISL) letters and numbers at a webcam and SignS
 writes them out in English, Hindi and Gujarati, and reads them aloud. *Setu* means bridge.
 
 **Live demo:** [kunjan01.github.io/signsetu](https://kunjan01.github.io/signsetu/), free and
-in your browser. No video leaves your device. It currently runs the demo model (see Results).
-
-![SignSetu demo](assets/demo.gif) <!-- TODO: record a 30 to 45 second GIF and save it as assets/demo.gif -->
+in your browser. No video leaves your device. It currently runs an early demo model (see Results),
+and links to an ISL alphabet chart for visitors who don't know the signs.
 
 ## Why it matters
 
@@ -34,8 +33,8 @@ numbers, with output in the languages people around Gujarat actually read.
 ```
 webcam frame ─► MediaPipe Hand Landmarker ─► 2 hands × 21 points × (x, y, z)
             ─► normalise (wrist-relative, hand-size scaled, mirror-proof)
-            ─► classifier (MLP / Random Forest) ─► smoother (hold ~8 frames)
-            ─► word builder ─► Hindi + Gujarati text ─► gTTS speech
+            ─► classifier (MLP / Random Forest) ─► smoother (9 of the last 12 frames agree)
+            ─► word builder + suggestions ─► Hindi + Gujarati text ─► speech
 ```
 
 1. The browser streams webcam frames to the app (Gradio).
@@ -43,35 +42,31 @@ webcam frame ─► MediaPipe Hand Landmarker ─► 2 hands × 21 points × (x,
 3. Landmarks become a 132-number feature vector: each hand relative to its wrist and divided
    by its size, hands ordered left to right in the image, plus where the second hand sits relative
    to the first. Training adds a mirrored copy of every sample, so left-handed signers work too.
-4. A classifier predicts the sign. A smoother accepts a letter only after it holds steady for
-   about 8 frames, so letters do not flicker. To repeat a letter, drop your hands briefly.
-5. Letters build up into words; **Space** ends a word.
-6. Each word goes to Hindi and Gujarati: numbers as Devanagari / Gujarati digits, common words
-   from a hand-checked table (`data/vocab.json`), and anything else (usually a name) by
-   rule-based transliteration, so `KUNJAN` becomes कुंजन / કુંજન. gTTS speaks the result.
+4. A classifier predicts the sign. A smoother accepts a letter once 9 of the last 12 frames agree,
+   so one shaky or low-confidence frame doesn't reset the count. To repeat a letter, drop your
+   hands briefly.
+5. Letters build up into words; **Space** ends a word, and suggested words complete it in one tap.
+6. The text goes to Hindi and Gujarati: phrases first (`data/phrases.json`, so `THANK YOU` becomes
+   धन्यवाद / આભાર and `MY NAME IS KUNJAN` becomes मेरा नाम कुंजन है / મારું નામ કુંજન છે), then
+   numbers as Devanagari / Gujarati digits, about 260 common words (`data/vocab.json`), about 110
+   names (`data/names.json`), and anything else by rule-based transliteration. gTTS (Python app) or
+   the browser's own voices (live demo) speak the result. The word lists were written by hand and
+   still need a check by a native Hindi and Gujarati speaker.
 
 ## Results
 
-Scores are on **signers the model never saw**: train on two of the dataset's age groups
-(kids, teenagers, adults), test on the third, and average. A random split would put the same
-people in train and test and overstate accuracy.
+**Accuracy on unseen signers: not measured yet.** That score needs the Mendeley dataset, whose
+signer groups (kids, teenagers, adults) let the model be tested on people it never saw: train on
+two groups, test on the third, and average. Its downloads ask you to prove you're human, so it
+has to be downloaded by hand (see "Train the model yourself"). This section will hold that score,
+the confusion matrix and the weakest signs once it is trained.
 
-| Model | Accuracy on unseen signers | Macro F1 |
-|---|---|---|
-| Random Forest (baseline) | _fill in from reports/results.md_ | |
-| MLP (shipped) | _fill in_ | |
-| PyTorch MLP | _fill in from reports/results_torch.json_ | |
-| Own webcam test (me + friends) | _fill in_ | |
-
-**Demo model (used by the live demo):** before the Mendeley retrain, a demo MLP was trained on a Hugging Face upload of a 35-sign ISL set (1 to 9 and A to Z, 42,745 images at
-128 × 128; hands found in 98.6%). That set names no signers, so it was scored by holding out one of
-five blocks of each sign's images at a time: **98.9% (MLP) and 98.7% (Random Forest)**, weakest
-signs 9 (85%), C, V (94%). Expect much lower on new people, backgrounds and lighting. **This is a
-demo score only; do not quote it on a resume.** Details: `reports/demo/`. The demo set has no 0.
-
-Confusion matrix: `reports/confusion_matrix.png` (written by the training script).
-Weakest signs: _fill in_; letters where the hands touch or cross are the hard ones, because
-MediaPipe loses track of overlapping hands.
+**Demo model (what the live demo runs today):** an MLP trained on a Hugging Face upload of a 35-sign
+ISL set (1 to 9 and A to Z, no 0; 42,745 images at 128 × 128 of very few signers; hands found in
+98.6%). Held-out blocks of the same signers' images scored 98.9% (MLP) and 98.7% (Random Forest),
+weakest 9 (85%), C and V (94%). Because the same people are in training and testing, this says
+little about new signers, backgrounds or lighting, and it is **not a result to quote**. Details:
+`reports/demo/`.
 
 ## Run it locally
 
@@ -112,8 +107,14 @@ You need Python 3.11 or newer and about 8 GB of free disk.
    ```
    This writes `models/isl_alphabet.joblib` (the model the app loads) and `reports/results.md`.
 5. **Try it:** `python app.py`, then open http://127.0.0.1:7860.
+6. **Update the live demo:** `python training/export_web_model.py --note "Trained on the Mendeley ISL set"`
+   and `python training/make_samples.py --data-root C:\datasets\isl_static` (sample photos and a sign
+   chart for visitors), then commit `docs/` and push.
 
 Optional extras:
+- Can't train on your machine? `python training/pack_landmarks.py data/landmarks_alphabet.csv` packs
+  the step 3 output into a small `.npz` (about 10 MB) that someone else can train from;
+  `train_alphabet.py --csv data/landmarks_alphabet.npz` reads it directly.
 - Quick check first: add `--sample 1000 --out data/sample.csv` to step 3 to see how often both hands are found.
 - PyTorch version: `pip install torch`, then `python training/train_alphabet_torch.py`. To ship it,
   copy `models/isl_alphabet_torch.joblib` over `models/isl_alphabet.joblib`.
@@ -171,10 +172,12 @@ signsetu/
 │   ├── train_alphabet.py       # RF + MLP, unseen-signer scores, reports
 │   ├── train_alphabet_torch.py # optional PyTorch MLP
 │   ├── extract_parquet.py      # landmarks from the Hugging Face demo set
+│   ├── pack_landmarks.py       # landmark CSV -> small .npz to share
+│   ├── make_samples.py         # sample photos and sign chart for the browser demo
 │   └── export_web_model.py     # model -> docs/model.json for the browser
 ├── docs/                       # browser version for GitHub Pages
 ├── models/                     # trained model bundle (hand model downloads here)
-├── data/vocab.json             # English, Hindi, Gujarati word list
+├── data/                       # vocab.json, phrases.json, names.json (English, Hindi, Gujarati)
 ├── reports/                    # results.md, results.json, confusion_matrix.png
 ├── notebooks/                  # EDA and error analysis
 └── tests/
@@ -187,16 +190,19 @@ signsetu/
   [doi:10.17632/7tsw22y96w.1](https://doi.org/10.17632/7tsw22y96w.1). CC BY 4.0. The authors ask
   that it be used for research, so this project is free and non-commercial.
 - Demo model only: [Hemg/Indian_sign_language_dataset](https://huggingface.co/datasets/Hemg/Indian_sign_language_dataset)
-  on Hugging Face. The upload states no source or licence, so replace the demo model with the
-  Mendeley-trained one before you share the app widely.
+  on Hugging Face. The upload states no source or licence. The browser copy of that model
+  (`docs/model.json`) will be replaced by the Mendeley-trained one.
+- Sign chart for visitors: [English alphabet and numbers in ISL, Vikaspedia](https://en.vikaspedia.in/viewcontent/social-welfare/differently-abled-welfare/indian-sign-language/english-alphabets-in-indian-sign-language?lgn=en) (linked, not copied).
 - Hand tracking: Google MediaPipe Hand Landmarker (Apache 2.0).
 - Speech: [gTTS](https://gtts.readthedocs.io/) (uses Google Translate's voice, so it needs internet).
 - Optional translation: [IndicTrans2](https://huggingface.co/ai4bharat/indictrans2-en-indic-dist-200M) by AI4Bharat.
 
-The Hindi and Gujarati word list was written by hand and should be checked by a native speaker.
+The Hindi and Gujarati word, phrase and name lists were written by hand and should be checked by a
+native speaker.
 
 ## Limits
 
+- The demo model knows 1 to 9 but not 0; the Mendeley set has 0 to 9.
 - Static letters and numbers only. Signs with motion (such as J, H and Y) are recognised from
   their last frame, as the dataset captured them. Words and sentences are not supported yet.
 - Overlapping or touching hands are hard for MediaPipe, so some two-handed letters are weaker.
@@ -211,4 +217,8 @@ The Hindi and Gujarati word list was written by hand and should be checked by a 
 
 ## Licence
 
-Code: MIT (see `LICENSE`). Dataset and trained model: CC BY 4.0, research use, per the dataset.
+- Code: MIT (see `LICENSE`).
+- Mendeley dataset: CC BY 4.0, and its authors ask that it be used for research. A model trained on
+  it, and the sample photos `make_samples.py` takes from it, need the same credit.
+- Current demo model (`docs/model.json`): trained on a Hugging Face upload that states no licence,
+  so no licence can be claimed for it. It will be replaced after the Mendeley retrain.

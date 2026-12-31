@@ -14,7 +14,7 @@ from src.classifier import DEFAULT_BUNDLE, SignClassifier
 from src.landmarks import HandTracker, draw_hands, features, raw_record
 from src.smoother import LetterSmoother, WordBuilder
 from src.speak import speak
-from src.translate import translate_text
+from src.translate import apply_suggestion, suggest, translate_text
 
 TRACKER = HandTracker(num_hands=2)
 atexit.register(TRACKER.close)
@@ -27,10 +27,21 @@ except FileNotFoundError:
                   "training/train_alphabet.py first (see README).")
 
 
+def describe_signs(labels) -> str:
+    digits = sorted(l for l in labels if l.isdigit())
+    letters = [l for l in labels if l.isalpha()]
+    nums = f" and numbers ({digits[0]} to {digits[-1]})" if digits else ""
+    return f"letters ({'A to Z' if len(letters) == 26 else ', '.join(letters)}){nums}"
+
+
+SIGNS = describe_signs(CLF.labels) if CLF else "letters and numbers"
+
+
 class Session:
     def __init__(self):
-        self.smoother = LetterSmoother(window=8, min_conf=0.6)
+        self.smoother = LetterSmoother(need=9, min_conf=0.6)
         self.words = WordBuilder()
+        self.last_suggestions: list[str] | None = None
 
 
 def classify_frame(rgb: np.ndarray):
@@ -44,9 +55,15 @@ def classify_frame(rgb: np.ndarray):
     return annotated, CLF.predict(features(raw, n, w / h), top_k=3)
 
 
-def outputs_for(sess: Session, status: str):
+def outputs_for(sess: Session, status: str, force: bool = False):
     tr = translate_text(sess.words.text)
-    return status, sess.words.text, tr["hi"], tr["gu"]
+    sugg = suggest(sess.words.text)
+    if sugg == sess.last_suggestions and not force:
+        sugg_out = gr.skip()  # leave the buttons alone so a tap is not lost mid-update
+    else:
+        sess.last_suggestions = sugg
+        sugg_out = gr.update(choices=sugg, value=None, visible=bool(sugg))
+    return status, sess.words.text, tr["hi"], tr["gu"], sugg_out
 
 
 def on_frame(frame, sess: Session, hold: int):
@@ -54,7 +71,8 @@ def on_frame(frame, sess: Session, hold: int):
         sess = Session()
     if frame is None:
         return None, sess, *outputs_for(sess, "Waiting for the webcam")
-    sess.smoother.window = int(hold)
+    if sess.smoother.need != int(hold):
+        sess.smoother.set_need(int(hold))
     annotated, preds = classify_frame(frame)
     if CLF is None:
         status = MODEL_NOTE
@@ -88,9 +106,15 @@ def edit(action):
         getattr(sess.words, action)()
         if action == "clear":
             sess.smoother.reset()
-        tr = translate_text(sess.words.text)
-        return sess, sess.words.text, tr["hi"], tr["gu"]
+        return (sess, *outputs_for(sess, "", force=True)[1:])
     return fn
+
+
+def pick_suggestion(word, sess: Session):
+    sess = sess or Session()
+    if word:
+        sess.words.text = apply_suggestion(sess.words.text, word)
+    return (sess, *outputs_for(sess, "", force=True)[1:])
 
 
 def say(text, lang):
@@ -100,8 +124,9 @@ def say(text, lang):
         return None, f"Speech failed: {e}"
 
 
-INTRO = """# SignSetu: Indian Sign Language to Hindi and Gujarati
-Fingerspell ISL letters (A to Z) and numbers (0 to 9) at your webcam. Hold each sign steady until the bar fills.
+INTRO = f"""# SignSetu: Indian Sign Language to Hindi and Gujarati
+Fingerspell ISL {SIGNS} at your webcam. Hold each sign steady until the bar fills.
+New to ISL? See the [English alphabet and numbers in ISL on Vikaspedia](https://en.vikaspedia.in/viewcontent/social-welfare/differently-abled-welfare/indian-sign-language/english-alphabets-in-indian-sign-language?lgn=en).
 To repeat a letter, drop your hands for a moment between the two signs. Use **Space** to finish a word.
 This is a student project for static letters and numbers only. It is not a replacement for an interpreter."""
 
@@ -115,8 +140,10 @@ with gr.Blocks(title="SignSetu") as demo:
             cam = gr.Image(sources=["webcam"], streaming=True, label="Webcam", type="numpy")
             view = gr.Image(label="What the model sees", interactive=False)
         status = gr.Textbox(label="Current sign", interactive=False)
-        hold = gr.Slider(4, 15, value=8, step=1, label="Frames to hold a sign (higher is steadier, slower)")
+        hold = gr.Slider(5, 18, value=9, step=1,
+                         label="Frames that must agree, out of a third more (9 means 9 of the last 12)")
         text = gr.Textbox(label="English", interactive=False)
+        sugg = gr.Radio([], label="Suggested words (tap to complete)", visible=False)
         with gr.Row():
             b_space = gr.Button("Space")
             b_back = gr.Button("Backspace")
@@ -130,10 +157,11 @@ with gr.Blocks(title="SignSetu") as demo:
         audio = gr.Audio(label="Speech", autoplay=True, interactive=False)
         speech_err = gr.Markdown()
 
-        cam.stream(on_frame, [cam, sess, hold], [view, sess, status, text, hi, gu],
+        cam.stream(on_frame, [cam, sess, hold], [view, sess, status, text, hi, gu, sugg],
                    stream_every=0.12, concurrency_limit=8)
         for btn, action in ((b_space, "space"), (b_back, "backspace"), (b_clear, "clear")):
-            btn.click(edit(action), [sess], [sess, text, hi, gu])
+            btn.click(edit(action), [sess], [sess, text, hi, gu, sugg])
+        sugg.input(pick_suggestion, [sugg, sess], [sess, text, hi, gu, sugg])
         b_say_hi.click(lambda t: say(t, "hi"), [hi], [audio, speech_err])
         b_say_gu.click(lambda t: say(t, "gu"), [gu], [audio, speech_err])
 

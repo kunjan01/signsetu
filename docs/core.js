@@ -53,23 +53,42 @@ export class MLP {
   }
 }
 
+// Accept a letter when `need` of the last `window` frames agree (default 9 of 12).
 export class LetterSmoother {
-  constructor(window = 8, minConf = 0.6, releaseFrames = 3) {
-    Object.assign(this, { window, minConf, releaseFrames });
+  constructor(need = 9, window = null, minConf = 0.6, releaseFrames = 3) {
+    Object.assign(this, { minConf, releaseFrames });
+    this.setNeed(need, window);
     this.reset();
   }
-  reset() { this.candidate = null; this.count = 0; this.lastAccepted = null; this.noHand = 0; }
-  get progress() { return this.candidate ? Math.min(this.count / this.window, 1) : 0; }
+  setNeed(need, window = null) {
+    this.need = Math.max(1, need | 0);
+    this.window = Math.max(this.need, window || Math.round(this.need * 4 / 3));
+  }
+  reset() { this.recent = []; this.lastAccepted = null; this.noHand = 0; }
+  top() {
+    const counts = {};
+    for (const l of this.recent) if (l !== null) counts[l] = (counts[l] || 0) + 1;
+    let best = null, n = 0;
+    for (const [l, c] of Object.entries(counts)) if (c > n) { best = l; n = c; }
+    return [best, n];
+  }
+  get progress() {
+    const [l, n] = this.top();
+    return l === null || l === this.lastAccepted ? 0 : Math.min(n / this.need, 1);
+  }
   update(label, conf = 1) {
     if (label === null) {
-      this.noHand++; this.candidate = null; this.count = 0;
-      if (this.noHand >= this.releaseFrames) this.lastAccepted = null;
+      this.noHand++;
+      if (this.noHand >= this.releaseFrames) { this.lastAccepted = null; this.recent = []; }
       return null;
     }
     this.noHand = 0;
-    if (conf < this.minConf) { this.candidate = null; this.count = 0; return null; }
-    if (label === this.candidate) this.count++; else { this.candidate = label; this.count = 1; }
-    if (this.count === this.window && label !== this.lastAccepted) { this.lastAccepted = label; return label; }
+    this.recent.push(conf >= this.minConf ? label : null);
+    if (this.recent.length > this.window) this.recent.splice(0, this.recent.length - this.window);
+    const [l, n] = this.top();
+    if (l !== null && n >= this.need && l !== this.lastAccepted) {
+      this.lastAccepted = l; this.recent = []; return l;
+    }
     return null;
   }
 }
@@ -82,6 +101,7 @@ const CONS = [["ksh","क्ष"],["chh","छ"],["shr","श्र"],["gy","ज�
 const VOWELS = [["aa","आ","ा"],["ai","ऐ","ै"],["au","औ","ौ"],["ee","ई","ी"],["ii","ई","ी"],["oo","ऊ","ू"],
   ["uu","ऊ","ू"],["a","अ",""],["i","इ","ि"],["u","उ","ु"],["e","ए","े"],["o","ओ","ो"]];
 const match = (w, i, table) => table.find((t) => w.startsWith(t[0], i)) || null;
+const LABIALS = ["p", "b", "m", "f"];
 
 export function transliterate(word) {
   const w = word.toLowerCase().replace(/[^a-z]/g, "");
@@ -94,8 +114,12 @@ export function transliterate(word) {
       out.push(prevC ? sign : v[1]); prevC = false; i += v[0].length; continue;
     }
     const c = match(w, i, CONS), nxt = i + c[0].length;
-    if ((c[0] === "n" || c[0] === "m") && out.length && !prevC && nxt < w.length
-        && match(w, nxt, CONS) && !match(w, nxt, VOWELS)) { out.push("ं"); i = nxt; continue; }
+    const beforeCons = nxt < w.length && match(w, nxt, CONS) && !match(w, nxt, VOWELS);
+    if ((c[0] === "n" || c[0] === "m") && out.length && !prevC && beforeCons) {
+      // n before a consonant, or m before p/b/m/f, becomes a nasal dot; other m keeps its letter
+      out.push(c[0] === "n" || LABIALS.some((l) => w.startsWith(l, nxt)) ? "ं" : c[1]);
+      i = nxt; continue;
+    }
     if (prevC) out.push("्");
     out.push(c[1]); prevC = true; i = nxt;
   }
@@ -109,20 +133,72 @@ export const toGujarati = (s) => Array.from(s, (ch) => {
 
 const digits = (s, zero) => s.replace(/[0-9]/g, (d) => String.fromCodePoint(zero + Number(d)));
 
-export function translateWord(word, vocab) {
+// dict = { vocab, names, phrases }, each {word: {hi, gu}} with lower-case keys
+export function translateWord(word, dict) {
   const w = word.trim().toLowerCase();
   if (!w) return { hi: "", gu: "", how: "" };
   if (/^[0-9]+$/.test(w)) return { hi: digits(w, 0x0966), gu: digits(w, 0x0ae6), how: "number" };
-  if (vocab[w]) return { hi: vocab[w].hi, gu: vocab[w].gu, how: "word list" };
+  if (dict.vocab[w]) return { ...dict.vocab[w], how: "word list" };
+  if (dict.names[w]) return { ...dict.names[w], how: "name list" };
   const hi = transliterate(w);
   return { hi, gu: toGujarati(hi), how: "transliterated" };
 }
 
-export function translateText(text, vocab) {
-  const parts = text.split(/\s+/).filter(Boolean).map((tok) => {
-    const pieces = (tok.match(/[A-Za-z]+|[0-9]+/g) || [tok]).map((p) => translateWord(p, vocab));
-    return pieces.length === 1 ? pieces[0]
-      : { hi: pieces.map((p) => p.hi).join(""), gu: pieces.map((p) => p.gu).join(""), how: "mixed" };
-  });
+function token(tok, dict) {
+  const pieces = (tok.match(/[A-Za-z]+|[0-9]+/g) || [tok]).map((p) => translateWord(p, dict));
+  return pieces.length === 1 ? pieces[0]
+    : { hi: pieces.map((p) => p.hi).join(""), gu: pieces.map((p) => p.gu).join(""), how: "mixed" };
+}
+
+const MAX_PHRASE = 6;
+function phraseAt(tokens, i, dict) {
+  const low = tokens.map((t) => t.toLowerCase());
+  for (let n = Math.min(MAX_PHRASE, tokens.length - i); n > 0; n--) {
+    const key = low.slice(i, i + n).join(" ");
+    if (n > 1 && dict.phrases[key]) return [{ ...dict.phrases[key], how: "phrase" }, n];
+    const slot = dict.phrases[key + " {}"];
+    if (slot && i + n < tokens.length) {
+      const rest = tokens.slice(i + n).map((t) => token(t, dict));
+      return [{ hi: slot.hi.replace("{}", rest.map((r) => r.hi).join(" ")),
+                gu: slot.gu.replace("{}", rest.map((r) => r.gu).join(" ")), how: "phrase" }, tokens.length - i];
+    }
+  }
+  return null;
+}
+
+export function translateText(text, dict) {
+  const tokens = text.split(/\s+/).filter(Boolean), parts = [];
+  for (let i = 0; i < tokens.length;) {
+    const hit = phraseAt(tokens, i, dict);
+    if (hit) { parts.push(hit[0]); i += hit[1]; } else { parts.push(token(tokens[i], dict)); i++; }
+  }
   return { hi: parts.map((p) => p.hi).join(" "), gu: parts.map((p) => p.gu).join(" "), parts };
+}
+
+export function suggest(text, dict, k = 5) {
+  if (!text || text.endsWith(" ")) return [];
+  const prefix = text.split(/\s+/).filter(Boolean).pop().toLowerCase();
+  if (!/^[a-z]+$/.test(prefix)) return [];
+  const out = [];
+  for (const source of [dict.vocab, dict.names]) {
+    for (const w of Object.keys(source)) {
+      if (w.startsWith(prefix) && w !== prefix && /^[a-z]+$/.test(w) && !out.includes(w.toUpperCase())) {
+        out.push(w.toUpperCase());
+        if (out.length === k) return out;
+      }
+    }
+  }
+  return out;
+}
+
+export function applySuggestion(text, word) {
+  const parts = text.split(/\s+/).filter(Boolean);
+  const head = parts.length && !text.endsWith(" ") ? text.slice(0, text.length - parts[parts.length - 1].length) : text;
+  return head + word.toUpperCase() + " ";
+}
+
+export function loadDict(vocab, names, phrases) {
+  const clean = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("_"))
+    .map(([k, v]) => [k.toLowerCase(), v]));
+  return { vocab: clean(vocab), names: clean(names), phrases: clean(phrases) };
 }

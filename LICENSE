@@ -20,5 +20,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The trained model and the dataset it learns from are covered by the
-dataset's own licence (CC BY 4.0, research use); see README.
+This licence covers the code only. Datasets and trained models have their own
+terms; see the Licence section of README.md.

@@ -14,6 +14,13 @@ from src.landmarks import RAW_LEN, features, flip_raw  # noqa: E402
 
 
 def load_landmarks(csv_path: Path):
+    """Read a landmark CSV, or the .npz made by pack_landmarks.py."""
+    if Path(csv_path).suffix == ".npz":
+        z = np.load(csv_path)
+        df = pd.DataFrame({"label": z["label"], "group": z["group"], "n_hands": z["n_hands"].astype(int),
+                           "aspect": z["aspect"].astype(float)})
+        keep = (df["n_hands"] > 0).to_numpy()
+        return df[keep].reset_index(drop=True), z["raw"].astype(np.float32)[keep]
     df = pd.read_csv(csv_path, dtype={"label": str})
     df = df[df["n_hands"] > 0].reset_index(drop=True)
     raw = df[[f"r{i}" for i in range(RAW_LEN)]].to_numpy(np.float32)

@@ -1,4 +1,4 @@
-import { features, MLP, LetterSmoother, translateText } from "./core.js";
+import { features, MLP, LetterSmoother, translateText, suggest, applySuggestion, loadDict } from "./core.js";
 
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
@@ -7,16 +7,30 @@ const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), ctx = overlay.getContext("2d");
-const smoother = new LetterSmoother(12, 0.6);
-let text = "", vision, videoTracker, photoTracker, model, vocab, lastRun = 0;
+const smoother = new LetterSmoother(9);
+let text = "", vision, videoTracker, photoTracker, model, dict = { vocab: {}, names: {}, phrases: {} }, lastRun = 0;
 
 function setStatus(msg) { $("status").textContent = msg; }
 
 function render() {
-  const t = translateText(text, vocab || {});
+  const t = translateText(text, dict);
   $("english").textContent = text;
   $("hindi").textContent = t.hi;
   $("gujarati").textContent = t.gu;
+  const box = $("suggestions");
+  box.replaceChildren(...suggest(text, dict).map((w) => {
+    const b = document.createElement("button");
+    b.textContent = w;
+    b.onclick = () => { text = applySuggestion(text, w); render(); };
+    return b;
+  }));
+}
+
+function describeSigns(labels) {
+  const digits = labels.filter((l) => /^[0-9]$/.test(l)).sort();
+  const letters = labels.filter((l) => /^[A-Z]$/.test(l));
+  const num = digits.length ? ` and numbers (${digits[0]} to ${digits[digits.length - 1]})` : "";
+  return `letters (${letters.length === 26 ? "A to Z" : letters.join(", ")})${num}`;
 }
 
 function draw(c, hands, w, h) {
@@ -40,13 +54,14 @@ async function makeTracker(mode) {
 
 async function init() {
   try {
-    const [mp, m, v] = await Promise.all([
-      import(`${MP}/vision_bundle.mjs`),
-      fetch("model.json").then((r) => r.json()),
-      fetch("vocab.json").then((r) => r.json()),
+    const get = (f) => fetch(f).then((r) => r.json());
+    const [mp, m, v, n, p] = await Promise.all([
+      import(`${MP}/vision_bundle.mjs`), get("model.json"), get("vocab.json"), get("names.json"), get("phrases.json"),
     ]);
     model = new MLP(m);
-    vocab = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("_")));
+    dict = loadDict(v, n, p);
+    $("signs").textContent = describeSigns(model.labels);
+    $("modelNote").textContent = m.note || "";
     vision = { HandLandmarker: mp.HandLandmarker, files: await mp.FilesetResolver.forVisionTasks(`${MP}/wasm`) };
     videoTracker = await makeTracker("VIDEO");
     setStatus("Ready. Press Start camera.");
@@ -105,12 +120,12 @@ function speak(str, lang) {
   speechSynthesis.speak(u);
 }
 
-async function onPhoto(file) {
-  if (!file || !model) return;
+async function onPhoto(file, url = null) {
+  if ((!file && !url) || !model) return;
   const out = $("photoResult");
   out.textContent = "Looking for hands…";
   const img = new Image();
-  img.src = URL.createObjectURL(file);
+  img.src = url || URL.createObjectURL(file);
   await img.decode();
   photoTracker = photoTracker || await makeTracker("IMAGE");
   const c = $("photoCanvas"), pc = c.getContext("2d");
@@ -129,7 +144,25 @@ $("back").onclick = () => { text = text.slice(0, -1); render(); };
 $("clear").onclick = () => { text = ""; smoother.reset(); render(); };
 $("sayHi").onclick = () => speak($("hindi").textContent, "hi");
 $("sayGu").onclick = () => speak($("gujarati").textContent, "gu");
-$("holdSlider").oninput = (e) => { smoother.window = Number(e.target.value); $("holdVal").textContent = e.target.value; };
+$("holdSlider").oninput = (e) => {
+  smoother.setNeed(Number(e.target.value));
+  $("holdVal").textContent = `${smoother.need} of the last ${smoother.window}`;
+};
 $("photoInput").onchange = (e) => onPhoto(e.target.files[0]);
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
-init();
+async function loadSamples() {
+  try {
+    const idx = await fetch("samples/index.json").then((r) => { if (!r.ok) throw new Error(); return r.json(); });
+    $("sampleGrid").replaceChildren(...idx.signs.map((sign) => {
+      const b = document.createElement("button");
+      b.className = "sample";
+      b.innerHTML = `<img src="samples/${sign}.jpg" alt="ISL sign ${sign}" loading="lazy"><span>${sign}</span>`;
+      b.onclick = () => onPhoto(null, `samples/${sign}.jpg`);
+      return b;
+    }));
+    $("sampleCredit").textContent = "Sample photos: " + idx.credit;
+    $("samples").hidden = false;
+  } catch { /* no samples yet */ }
+}
+
+init().then(loadSamples);
