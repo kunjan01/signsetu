@@ -12,6 +12,14 @@ let text = "", vision, videoTracker, photoTracker, model, dict = { vocab: {}, na
 
 function setStatus(msg) { $("status").textContent = msg; }
 
+// MediaPipe draws frames with WebGL; turn its low-level errors into something a visitor can act on.
+function explain(e) {
+  const msg = (e && e.message) ? e.message : String(e);
+  return /activeTexture|webgl|WebGL|getContext/.test(msg)
+    ? "this browser can't run the hand tracker because WebGL is off or not supported. Try Chrome or Edge with hardware acceleration turned on."
+    : msg;
+}
+
 function render() {
   const t = translateText(text, dict);
   $("english").textContent = text;
@@ -68,7 +76,7 @@ async function init() {
     videoTracker = await makeTracker("VIDEO");
     setStatus("Ready. Press Start camera.");
   } catch (e) {
-    setStatus("Could not load the hand tracker: " + e.message);
+    setStatus("Could not load the hand tracker: " + explain(e));
   }
 }
 
@@ -93,7 +101,7 @@ function loop(now) {
   if (overlay.width !== w) { overlay.width = w; overlay.height = h; }
   let hands = [];
   try { hands = videoTracker.detectForVideo(video, now).landmarks || []; }
-  catch (e) { setStatus("Hand tracking error: " + e.message); return; }
+  catch (e) { setStatus("Hand tracking stopped: " + explain(e)); return; }
   ctx.clearRect(0, 0, w, h);
   draw(ctx, hands, w, h);
   if (!hands.length) {
@@ -132,7 +140,7 @@ async function onPhoto(file, url = null) {
   try {
     await Promise.race([photoCheck(file, url, out), timeout]);
   } catch (e) {
-    out.textContent = "Could not read this photo: " + (e && e.message ? e.message : e);
+    out.textContent = "Could not check this photo: " + explain(e);
   }
 }
 
